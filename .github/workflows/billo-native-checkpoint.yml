@@ -1,0 +1,23 @@
+name: Billo native checkpoint validation
+on:
+  push:
+    branches: [fix/billo-native-checkpoints-20261130]
+  pull_request:
+    branches: [billo/cut-2.0]
+permissions:
+  contents: read
+concurrency:
+  group: native-checkpoint-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install workspace toolchain
+        run: rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown
+      - name: Native checkpoint tests
+        run: cargo +1.95.0 test --locked -p filmcraft-engine native_checkpoint
+      - name: Verify browser engine compiles
+        run: cargo +1.95.0 check --locked -p filmcraft-web --target wasm32-unknown-unknown
