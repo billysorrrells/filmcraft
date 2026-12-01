@@ -31,7 +31,10 @@ jobs:
             target
           key: billo-web-${{ hashFiles('Cargo.lock') }}
       - name: wasm-bindgen CLI (pinned to crate version)
-        run: command -v wasm-bindgen && wasm-bindgen --version | grep -q 0.2.129 || cargo install wasm-bindgen-cli --version 0.2.129 --locked
+        run: |
+          if ! wasm-bindgen --version 2>/dev/null | grep -q 0.2.129; then
+            cargo install wasm-bindgen-cli --version 0.2.129 --locked
+          fi
       - name: Build web bundle
         run: cargo xtask web
       - name: Test clip
