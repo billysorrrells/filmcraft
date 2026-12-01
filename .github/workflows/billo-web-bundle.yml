@@ -1,0 +1,59 @@
+name: Billo web bundle (build + smoke)
+# Free on GitHub-hosted runners (public repo). Builds the FilmCraft WASM bundle that Billo Cut
+# loads, runs the repo's own headless-Chrome smoke test, and keeps the bundle as an artifact so
+# the Billo OS bridge can be deployed from a tested build instead of a local one.
+on:
+  push:
+    branches: [fix/billo-native-checkpoints-20261130, billo/cut-2.0]
+  pull_request:
+    branches: [billo/cut-2.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: billo-web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Toolchain
+        run: rustup toolchain install 1.95.0 --profile minimal --target wasm32-unknown-unknown && rustup default 1.95.0
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: billo-web-${{ hashFiles('Cargo.lock') }}
+      - name: wasm-bindgen CLI (pinned to crate version)
+        run: |
+          if ! wasm-bindgen --version 2>/dev/null | grep -q 0.2.129; then
+            cargo install wasm-bindgen-cli --version 0.2.129 --locked
+          fi
+      - name: Build web bundle
+        run: cargo xtask web
+      - name: Test clip
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffmpeg -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=440 -t 3 \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest target/web/dist/web-test.mp4
+      - name: Headless smoke test
+        run: |
+          python3 -m http.server -d target/web/dist 8765 >/dev/null 2>&1 &
+          sleep 2
+          node apps/filmcraft-web/tests/smoke.mjs --url http://127.0.0.1:8765/ --media web-test.mp4 --out smoke-out
+      - name: Keep bundle and smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: filmcraft-web-dist-${{ github.sha }}
+          path: |
+            target/web/dist
+            smoke-out
+          if-no-files-found: warn
+          retention-days: 30

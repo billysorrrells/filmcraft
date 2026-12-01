@@ -411,3 +411,30 @@ fn dead_air_is_cut_and_the_cut_closes_up() {
     assert_eq!(none["found"], 0);
     assert!(s.execute("billo.cut.silence", json!({"clip": 424_242u64})).is_err());
 }
+
+
+#[test]
+fn native_checkpoint_manifest_is_read_only_and_reports_active_sequence() {
+    let mut s = demo();
+    let rev = s.revision;
+    let result = s.execute("billo.project.mediaManifest", json!({})).unwrap();
+    assert_eq!(result["revision"].as_u64(), Some(rev));
+    assert_eq!(result["activeSequence"].as_u64(), s.state.active_sequence.map(|i| i.0));
+    assert!(result["media"].is_array());
+    assert_eq!(s.revision, rev);
+}
+
+#[test]
+fn native_checkpoint_save_copy_roundtrips_entire_project() {
+    let mut s = demo();
+    let dir = std::env::temp_dir().join(format!("billo-native-checkpoint-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("roundtrip.fcproj");
+    let p = path.to_string_lossy().into_owned();
+    let before = serde_json::to_value(&*s.project).unwrap();
+    s.execute("file.saveCopy", json!({"path": p})).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let loaded = filmcraft_format::decode(&bytes).unwrap();
+    assert_eq!(serde_json::to_value(&loaded.project).unwrap(), before);
+    let _ = std::fs::remove_file(&path);
+}

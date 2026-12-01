@@ -3381,6 +3381,19 @@ fn build() -> Vec<CommandSpec> {
             ))
         }),
         query!("project.inspect", "Inspect Project", "{}", |s, _| Ok(crate::commands::inspect_project(s))),
+        query!("billo.project.mediaManifest", "Native checkpoint media manifest", "{}", |s, _| {
+            let rows: Vec<Value> = s.project.items.values().filter_map(|it| {
+                let ItemKind::Media(m) = &it.kind else { return None };
+                let MediaRef::File { path } = &m.media else { return None };
+                let proxy = match &m.proxy {
+                    Some(MediaRef::File { path }) => Some(path.clone()),
+                    _ => None,
+                };
+                Some(json!({"item": it.id.0, "path": path, "proxy": proxy, "offline": m.offline,
+                    "available": s.services.file_size(path).is_ok()}))
+            }).collect();
+            Ok(json!({"revision": s.revision, "activeSequence": s.state.active_sequence.map(|i| i.0), "media": rows}))
+        }),
         query!("sequence.inspect", "Inspect Sequence", r#"{"item":id?}"#, |s, p| {
             let id = item_p(p, "item").or(s.state.active_sequence).ok_or(EngineError::NoSequence)?;
             let q = s.project.sequence(id).ok_or(EngineError::NoSequence)?;
